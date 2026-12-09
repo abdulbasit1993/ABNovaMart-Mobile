@@ -9,8 +9,22 @@ import {
   Pressable,
   ScrollView,
   TextInput,
+  Alert,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useDispatch } from 'react-redux';
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { AuthStackParamList } from '../../types';
+import apiService, { ApiError } from '../../services/apiService';
+import { tokenStorage } from '../../redux/mmkvStorage';
+import { setUser } from '../../redux/slices/userSlice';
+import type { UserRole } from '../../redux/slices/userSlice';
+import type { AppDispatch } from '../../redux/store';
+import { validateSignup } from '../../utils/validateSignup';
+import type {
+  SignupErrors,
+  SignupFormValues,
+} from '../../utils/validateSignup';
 import { Lock, Mail, Phone, ShieldCheck, User } from 'lucide-react-native';
 import AuthBackground from '../../components/common/AuthBackground';
 import BrandLogo from '../../components/common/BrandLogo';
@@ -19,21 +33,61 @@ import AppTextInput from '../../components/common/AppTextInput';
 import PrimaryButton from '../../components/common/PrimaryButton';
 import { colors, spacing } from '../../theme';
 
-export interface SignupFormValues {
+export type { SignupFormValues };
+
+type SignupScreenProps = NativeStackScreenProps<AuthStackParamList, 'Signup'>;
+
+type RegisterApiUser = {
+  id: string | number;
   firstName: string;
   lastName: string;
   email: string;
-  phone: string;
-  password: string;
-  confirmPassword: string;
-}
+  phone?: string | null;
+  role?: string;
+};
 
-type SignupErrors = Partial<Record<keyof SignupFormValues, string>>;
+type RegisterApiResponse = {
+  success?: boolean;
+  message?: string;
+  token?: string;
+  accessToken?: string;
+  user?: RegisterApiUser;
+  data?: {
+    token?: string;
+    accessToken?: string;
+    user?: RegisterApiUser;
+  };
+};
 
-const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_REGEX = /^\+?[0-9]{7,15}$/;
+type ApiErrorBody = {
+  success?: boolean;
+  message?: string;
+  errors?: string[];
+};
 
-const SignupScreen = () => {
+const extractAuthPayload = (response: RegisterApiResponse) => {
+  const token =
+    response.token ??
+    response.accessToken ??
+    response.data?.token ??
+    response.data?.accessToken ??
+    '';
+
+  const user = response.user ?? response.data?.user;
+
+  return { token, user };
+};
+
+const normalizeRole = (role?: string): UserRole => {
+  const value = role?.toUpperCase();
+  return value === 'ADMIN' || value === 'USER' ? value : '';
+};
+
+const PHONE_PLACEHOLDER = '15550001234';
+
+const SignupScreen = ({ navigation }: SignupScreenProps) => {
+  const dispatch = useDispatch<AppDispatch>();
+
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [email, setEmail] = useState('');
@@ -55,52 +109,101 @@ const SignupScreen = () => {
     );
 
   const handleSubmit = async () => {
-    const next: SignupErrors = {};
-    const trimmedFirstName = firstName.trim();
-    const trimmedLastName = lastName.trim();
-    const trimmedEmail = email.trim();
-    const trimmedPhone = phone.trim();
-
-    if (!trimmedFirstName) next.firstName = 'First name is required';
-    if (!trimmedLastName) next.lastName = 'Last name is required';
-
-    if (!trimmedEmail) next.email = 'Email is required';
-    else if (!EMAIL_REGEX.test(trimmedEmail))
-      next.email = 'Enter a valid email address';
-
-    if (!trimmedPhone) next.phone = 'Phone number is required';
-    else if (!PHONE_REGEX.test(trimmedPhone))
-      next.phone = 'Enter a valid phone number';
-
-    if (!password) next.password = 'Password is required';
-    else if (password.length < 8)
-      next.password = 'Password must be at least 8 characters';
-
-    if (!confirmPassword) next.confirmPassword = 'Please confirm your password';
-    else if (confirmPassword !== password)
-      next.confirmPassword = 'Passwords do not match';
-
-    setErrors(next);
-    if (Object.keys(next).length > 0) return;
-
-    const values: SignupFormValues = {
-      firstName: trimmedFirstName,
-      lastName: trimmedLastName,
-      email: trimmedEmail,
-      phone: trimmedPhone,
+    const { errors: next, normalized } = validateSignup({
+      firstName,
+      lastName,
+      email,
+      phone,
       password,
       confirmPassword,
-    };
+    });
+
+    setErrors(next);
+    if (Object.values(next).some(Boolean)) return;
 
     setIsLoading(true);
-    console.log('SignupScreen --- values ===>> ', values);
 
     try {
-      // TODO: POST to register endpoint via apiService
-      // dispatch(setUser(...)), store token, then let the RootNavigator
-      // switch stacks based on the user role
+      const payloadData = {
+        email: normalized.email,
+        password: normalized.password,
+        firstName: normalized.firstName,
+        lastName: normalized.lastName,
+        ...(normalized.phone ? { phone: normalized.phone } : {}),
+      };
 
-      await new Promise<void>(resolve => setTimeout(resolve, 1500)); // UI demo only, TODO: remove it after API integration
+      const response = await apiService.post<RegisterApiResponse>(
+        '/auth/register',
+        payloadData,
+      );
+
+      console.log('response data /auth/register: ', response);
+
+      const { token, user } = extractAuthPayload(response);
+
+      // Backend created the account but did not return a user payload.
+      if (!user) {
+        Alert.alert('Account created', 'Please sign in to continue.', [
+          { text: 'OK', onPress: () => navigation.navigate('Login') },
+        ]);
+        return;
+      }
+
+      // Backend created the account but requires a separate login
+      // (no token returned). Never persist a half-authenticated state.
+      if (!token) {
+        Alert.alert(
+          'Account created',
+          'Please sign in with your new account.',
+          [{ text: 'OK', onPress: () => navigation.navigate('Login') }],
+        );
+        return;
+      }
+
+      tokenStorage.setToken(token);
+
+      dispatch(
+        setUser({
+          id: String(user.id ?? ''),
+          firstName: user.firstName ?? '',
+          lastName: user.lastName ?? '',
+          email: user.email ?? '',
+          phone: user.phone ?? '',
+          role: normalizeRole(user.role) || 'USER',
+        }),
+      );
+    } catch (error) {
+      if (error instanceof ApiError) {
+        const body = error.data as Partial<ApiErrorBody> | null;
+
+        // Duplicate email comes back as 400 with only a message
+        if (
+          error.status === 400 &&
+          body?.message?.toLowerCase().includes('email already exists')
+        ) {
+          setErrors(current => ({
+            ...current,
+            email: body.message ?? 'User with this email already exists',
+          }));
+          return;
+        }
+
+        const fieldErrors = Array.isArray(body?.errors) ? body.errors : [];
+        const firstError =
+          typeof fieldErrors[0] === 'string' ? fieldErrors[0] : undefined;
+
+        console.error('firstError: ', firstError);
+
+        Alert.alert(
+          body?.message ?? 'Error',
+          firstError ?? 'Something went wrong.',
+        );
+        return;
+      }
+
+      if (error instanceof Error) {
+        Alert.alert('Error', error.message || 'An error occured');
+      }
     } finally {
       setIsLoading(false);
     }
@@ -152,16 +255,112 @@ const SignupScreen = () => {
                       onSubmitEditing={() => lastNameRef.current?.focus()}
                     />
                   </View>
+
+                  <View style={styles.col}>
+                    <AppTextInput
+                      ref={lastNameRef}
+                      label="Last Name"
+                      icon={User}
+                      placeholder="Doe"
+                      value={lastName}
+                      onChangeText={text => {
+                        setLastName(text);
+                        clearError('lastName');
+                      }}
+                      error={errors.lastName}
+                      autoCapitalize="words"
+                      autoComplete="name-family"
+                      textContentType="familyName"
+                      returnKeyType="next"
+                      onSubmitEditing={() => emailRef.current?.focus()}
+                    />
+                  </View>
                 </View>
+
+                <AppTextInput
+                  ref={emailRef}
+                  label="Email Address"
+                  icon={Mail}
+                  placeholder="you@example.com"
+                  value={email}
+                  onChangeText={text => {
+                    setEmail(text);
+                    clearError('email');
+                  }}
+                  error={errors.email}
+                  keyboardType="email-address"
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  onSubmitEditing={() => phoneRef.current?.focus()}
+                />
+
+                <AppTextInput
+                  ref={phoneRef}
+                  label="Phone Number"
+                  icon={Phone}
+                  placeholder="+1 555 000 1234"
+                  value={phone}
+                  onChangeText={text => {
+                    setPhone(text);
+                    clearError('phone');
+                  }}
+                  error={errors.phone}
+                  keyboardType="phone-pad"
+                  autoComplete="tel"
+                  textContentType="telephoneNumber"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordRef.current?.focus()}
+                />
+
+                <AppTextInput
+                  ref={passwordRef}
+                  label="Password"
+                  icon={Lock}
+                  placeholder="••••••••"
+                  value={password}
+                  onChangeText={text => {
+                    setPassword(text);
+                    clearError('password');
+                  }}
+                  error={errors.password}
+                  isPassword
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="next"
+                  onSubmitEditing={() => confirmPasswordRef.current?.focus()}
+                />
+
+                <AppTextInput
+                  ref={confirmPasswordRef}
+                  label="Confirm Password"
+                  icon={ShieldCheck}
+                  placeholder="••••••••"
+                  value={confirmPassword}
+                  onChangeText={text => {
+                    setConfirmPassword(text);
+                    clearError('confirmPassword');
+                  }}
+                  error={errors.confirmPassword}
+                  isPassword
+                  autoComplete="new-password"
+                  textContentType="newPassword"
+                  returnKeyType="done"
+                />
+
+                <PrimaryButton
+                  title="Create Account"
+                  loadingTitle="Creating account..."
+                  loading={isLoading}
+                  onPress={handleSubmit}
+                />
               </View>
 
               <View style={styles.footer}>
                 <Text style={styles.footerText}>Already have an account? </Text>
                 <Pressable
                   hitSlop={8}
-                  onPress={() => {
-                    // TODO: add navigation to Login
-                  }}
+                  onPress={() => navigation.navigate('Login')}
                 >
                   <Text style={styles.footerLink}>Sign in</Text>
                 </Pressable>
@@ -193,7 +392,11 @@ const styles = StyleSheet.create({
   subtitle: {
     fontSize: 14,
     color: colors.textMuted,
+    textAlign: 'center',
   },
+  form: { gap: spacing.xl - 4 },
+  row: { flexDirection: 'row', gap: spacing.md },
+  col: { flex: 1 },
   footer: {
     flexDirection: 'row',
     flexWrap: 'wrap',
