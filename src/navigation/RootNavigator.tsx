@@ -7,7 +7,7 @@ import type { RootState } from '../redux/store';
 import { colors } from '../theme';
 // import AdminTabs from './AdminTabs';
 import AuthStack from './AuthStack';
-// import CustomerTabs from './CustomerTabs';
+import CustomerTabs from './CustomerTabs';
 import type { RootStackParamList } from '../types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -30,14 +30,11 @@ const RootNavigator = () => {
   return (
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
-        {/* {role === 'ADMIN' ? (
-          <Stack.Screen name="Admin" component={AdminTabs} />
-        ) : role === 'USER' ? (
-            <Stack.Screen name="Customer" component={CustomerTabs} />
+        {role === 'ADMIN' ? null : role === 'USER' ? (
+          <Stack.Screen name="Customer" component={CustomerTabs} />
         ) : (
           <Stack.Screen name="Auth" component={AuthStack} />
-        )} */}
-        <Stack.Screen name="Auth" component={AuthStack} />
+        )}
       </Stack.Navigator>
     </NavigationContainer>
   );
