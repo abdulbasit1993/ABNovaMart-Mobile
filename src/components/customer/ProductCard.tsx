@@ -4,12 +4,19 @@ import { Heart, Plus, Star } from 'lucide-react-native';
 import { colors, radius, spacing } from '../../theme';
 
 export interface Product {
-  id: string;
+  _id: string;
   name: string;
-  category: string;
   price: number;
-  rating: number;
-  image: string;
+  description: string;
+  sku: string;
+  stock: number;
+  categoryId: string;
+  images: string[];
+  isActive: boolean;
+  tags: string[];
+  created_at: string;
+  updated_at: string;
+  __v: number;
 }
 
 interface ProductCardProps {
@@ -40,7 +47,7 @@ const ProductCard = ({
     >
       <View style={styles.media}>
         <Image
-          source={{ uri: product.image }}
+          source={{ uri: product.images?.[0] }}
           style={styles.image}
           resizeMode="cover"
         />
@@ -66,7 +73,7 @@ const ProductCard = ({
         <Text style={styles.name} numberOfLines={1}>
           {product.name}
         </Text>
-        <View style={styles.metaRow}>
+        {/* <View style={styles.metaRow}>
           <Text style={styles.category} numberOfLines={1}>
             {product.category}
           </Text>
@@ -74,7 +81,7 @@ const ProductCard = ({
             <Star size={12} color="#FBBF24" fill="#FBBF24" />
             <Text style={styles.ratingText}>{product.rating.toFixed(1)}</Text>
           </View>
-        </View>
+        </View> */}
 
         <View style={styles.priceRow}>
           <Text style={styles.price}>${product.price.toFixed(2)}</Text>
