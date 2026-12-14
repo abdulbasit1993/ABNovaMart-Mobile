@@ -1,17 +1,21 @@
 import React from 'react';
-import { StyleSheet, TextInput, View } from 'react-native';
-import { Search } from 'lucide-react-native';
+import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { Search, X } from 'lucide-react-native';
 import { colors, radius } from '../../theme';
 
 interface SearchBarProps {
   value: string;
   onChangeText: (text: string) => void;
+  onSubmit?: () => void;
+  onClear?: () => void;
   placeholder?: string;
 }
 
 const SearchBar = ({
   value,
   onChangeText,
+  onSubmit,
+  onClear,
   placeholder = 'Search',
 }: SearchBarProps) => {
   return (
@@ -19,16 +23,33 @@ const SearchBar = ({
       <View style={styles.icon} pointerEvents="none">
         <Search size={18} color={colors.textSubtle} />
       </View>
+
       <TextInput
         style={styles.input}
         value={value}
         onChangeText={onChangeText}
+        onSubmitEditing={onSubmit}
         placeholder={placeholder}
         placeholderTextColor={colors.textSubtle}
         selectionColor={colors.primary}
         keyboardAppearance="dark"
         returnKeyType="search"
+        autoCapitalize="none"
+        autoCorrect={false}
+        accessibilityLabel="Search products"
       />
+
+      {value.length > 0 && (
+        <Pressable
+          style={styles.clear}
+          hitSlop={8}
+          onPress={onClear}
+          accessibilityRole="button"
+          accessibilityLabel="Clear search"
+        >
+          <X size={16} color={colors.textMuted} />
+        </Pressable>
+      )}
     </View>
   );
 };
@@ -46,9 +67,17 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingLeft: 44,
-    paddingRight: 16,
+    paddingRight: 44,
     fontSize: 15,
     color: colors.text,
+  },
+  clear: {
+    position: 'absolute',
+    right: 14,
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 });
 
