@@ -1,4 +1,5 @@
 import type { NavigatorScreenParams } from '@react-navigation/native';
+import type { Product } from '../components/customer/ProductCard';
 
 export type AuthStackParamList = {
   Login: undefined;
@@ -15,6 +16,7 @@ export type CustomerTabParamList = {
 export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   Customer: NavigatorScreenParams<CustomerTabParamList>;
+  ProductDetails: { product: Product };
 };
 
 // Makes useNavigation() / navigate() type-aware app-wide.
