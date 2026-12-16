@@ -4,6 +4,8 @@ import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { House, LayoutGrid, ShoppingCart, User } from 'lucide-react-native';
 import type { LucideIcon } from 'lucide-react-native';
 import type { CustomerTabParamList } from '../../types';
+import { useSelector } from 'react-redux';
+import { selectCartCount } from '../../redux/slices/cartSlice';
 import { colors, spacing } from '../../theme';
 
 const TAB_ICONS: Record<keyof CustomerTabParamList, LucideIcon> = {
@@ -19,6 +21,8 @@ const CustomTabBar = ({
   navigation,
   insets,
 }: BottomTabBarProps) => {
+  const cartCount = useSelector(selectCartCount);
+
   return (
     <View
       style={[
@@ -34,7 +38,12 @@ const CustomTabBar = ({
           typeof options.tabBarLabel === 'string'
             ? options.tabBarLabel
             : options.title ?? route.name;
-        const badge = options.tabBarBadge;
+        const badge =
+          route.name === 'Cart' && cartCount > 0
+            ? cartCount > 99
+              ? '99+'
+              : String(cartCount)
+            : undefined;
         const color = focused ? colors.primary : colors.textSubtle;
 
         const onPress = () => {

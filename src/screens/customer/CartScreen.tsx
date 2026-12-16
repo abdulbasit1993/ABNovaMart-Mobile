@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react';
+import React, { useCallback, useEffect } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -12,7 +12,6 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useFocusEffect } from '@react-navigation/native';
 import {
   Minus,
   Plus,
@@ -20,161 +19,80 @@ import {
   ShoppingCart,
   Trash2,
 } from 'lucide-react-native';
-import apiService, { ApiError } from '../../services/apiService';
-import type { ApiResponse, CartData, CartItem } from '../../types/api.types';
+import { useDispatch, useSelector } from 'react-redux';
+import type { CartItem } from '../../types/api.types';
+import {
+  clearCart as clearCartThunk,
+  fetchCart,
+  selectCartError,
+  selectCartItems,
+  selectCartStatus,
+  selectCartSummary,
+  selectHasLoadedCart,
+  selectIsCartClearing,
+  selectMutatingProductIds,
+  updateCartItem,
+} from '../../redux/slices/cartSlice';
+import type { AppDispatch, RootState } from '../../redux/store';
 import { colors, radius, spacing } from '../../theme';
 
-const EMPTY_CART: CartData = {
-  cart: null,
-  items: [],
-  summary: { itemsCount: 0, totalQuantity: 0, subtotal: 0 },
-};
-
-const normalizeCart = (data?: CartData | null): CartData => ({
-  cart: data?.cart ?? null,
-  items: data?.items ?? [],
-  summary: data?.summary ?? EMPTY_CART.summary,
-});
-
 const formatPrice = (value: number) => `$${value.toFixed(2)}`;
-
-type ApiErrorBody = {
-  message?: string;
-};
-
-const getErrorMessage = (error: unknown): string => {
-  if (error instanceof ApiError) {
-    const body = error.data as ApiErrorBody | null;
-
-    if (error.status === 401) {
-      return 'Your session has expired. Please log in again.';
-    }
-
-    return body?.message ?? 'Something went wrong. Please try again.';
-  }
-
-  if (error instanceof Error) return error.message;
-
-  return 'Something went wrong. Please try again.';
-};
 
 type LoadMode = 'initial' | 'refresh' | 'silent';
 
 const CartScreen = () => {
-  const [cart, setCart] = useState<CartData>(EMPTY_CART);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [updatingProductId, setUpdatingProductId] = useState<string | null>(
-    null,
-  );
-  const [clearing, setClearing] = useState(false);
+  const dispatch = useDispatch<AppDispatch>();
 
-  const isMounted = useRef(true);
-  const hasLoaded = useRef(false);
+  const items = useSelector(selectCartItems);
+  const summary = useSelector(selectCartSummary);
+  const status = useSelector(selectCartStatus);
+  const error = useSelector(selectCartError);
+  const refreshing = useSelector((state: RootState) => state.cart.refreshing);
+  const hasLoaded = useSelector(selectHasLoadedCart);
+  const clearing = useSelector(selectIsCartClearing);
+  const mutatingProductIds = useSelector(selectMutatingProductIds);
 
-  const loadCart = useCallback(async (mode: LoadMode = 'initial') => {
-    if (mode === 'refresh') setRefreshing(true);
-    if (mode === 'initial') setLoading(true);
+  const hasItems = items.length > 0;
+  const showLoading = !hasItems && !hasLoaded && status !== 'failed';
+  const busy = mutatingProductIds.length > 0;
 
-    setError(null);
-
-    try {
-      const response = await apiService.get<ApiResponse<CartData>>('/cart');
-
-      if (!isMounted.current) return;
-
-      setCart(normalizeCart(response?.data));
-      hasLoaded.current = true;
-    } catch (err) {
-      if (!isMounted.current) return;
-
-      console.warn('Failed to load cart: ', err);
-      setError(getErrorMessage(err));
-    } finally {
-      if (isMounted.current) {
-        setLoading(false);
-        setRefreshing(false);
-      }
+  useEffect(() => {
+    if (!hasLoaded && status === 'idle') {
+      dispatch(fetchCart());
     }
-  }, []);
-
-  useFocusEffect(
-    useCallback(() => {
-      isMounted.current = true;
-      setUpdatingProductId(null);
-      setClearing(false);
-
-      loadCart(hasLoaded.current ? 'silent' : 'initial');
-
-      return () => {
-        isMounted.current = false;
-      };
-    }, [loadCart]),
-  );
+  }, [dispatch, hasLoaded, status]);
 
   const changeQuantity = useCallback(
     async (item: CartItem, nextQuantity: number) => {
-      if (nextQuantity < 1 || updatingProductId) return;
+      if (nextQuantity < 1 || busy) return;
 
-      setUpdatingProductId(item.productId);
-
-      try {
-        const response = await apiService.patch<ApiResponse<CartData>>(
-          `/cart/items/${item.productId}`,
-          { quantity: nextQuantity },
-        );
-
-        if (!isMounted.current) return;
-
-        setCart(normalizeCart(response?.data));
-      } catch (err) {
-        if (!isMounted.current) return;
-
-        Alert.alert('Could not update quantity', getErrorMessage(err));
-      } finally {
-        if (isMounted.current) {
-          setUpdatingProductId(null);
-        }
-      }
+      dispatch(
+        updateCartItem({ productId: item.productId, quantity: nextQuantity }),
+      )
+        .unwrap()
+        .catch(message => Alert.alert('Could not update quantity', message));
     },
-    [updatingProductId],
+    [busy, dispatch],
   );
 
+  const handleRefresh = useCallback(() => {
+    dispatch(fetchCart({ refresh: true }));
+  }, [dispatch]);
+
   const clearCart = useCallback(async () => {
-    setClearing(true);
-
-    try {
-      const response = await apiService.delete<ApiResponse<CartData>>('/cart');
-
-      if (!isMounted.current) return;
-
-      setCart(normalizeCart(response?.data));
-      setError(null);
-    } catch (err) {
-      if (!isMounted.current) return;
-
-      Alert.alert('Could not clear cart', getErrorMessage(err));
-    } finally {
-      if (isMounted.current) {
-        setClearing(false);
-      }
-    }
-  }, []);
+    dispatch(clearCartThunk())
+      .unwrap()
+      .catch(message => Alert.alert('Could not clear cart', message));
+  }, [dispatch]);
 
   const handleClearCart = useCallback(() => {
-    if (!cart.items.length || clearing || updatingProductId) return;
+    if (!items.length || clearing || busy) return;
 
     Alert.alert('Clear cart', 'Remove all items from your cart?', [
       { text: 'Cancel', style: 'cancel' },
       { text: 'Clear', style: 'destructive', onPress: clearCart },
     ]);
-  }, [cart.items.length, clearing, updatingProductId, clearCart]);
-
-  const { items, summary } = cart;
-  const hasItems = items.length > 0;
-  const showLoading = loading && !hasItems;
-  const busy = updatingProductId !== null;
+  }, [items.length, clearing, busy, clearCart]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top']}>
@@ -220,7 +138,7 @@ const CartScreen = () => {
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
-            onRefresh={() => loadCart('refresh')}
+            onRefresh={handleRefresh}
             tintColor={colors.primary}
             colors={[colors.primary]}
             progressBackgroundColor={colors.bgDark}
@@ -239,7 +157,7 @@ const CartScreen = () => {
 
             <Pressable
               accessibilityRole="button"
-              onPress={() => loadCart('initial')}
+              onPress={() => dispatch(fetchCart())}
               style={({ pressed }) => [
                 styles.retryButton,
                 pressed && styles.pressed,
@@ -272,7 +190,7 @@ const CartScreen = () => {
               {items.map(item => {
                 const product = item.product;
                 const unitPrice = item.price;
-                const isUpdating = updatingProductId === item.productId;
+                const isUpdating = mutatingProductIds.includes(item.productId);
                 const atMin = item.quantity <= 1;
                 const atMax =
                   typeof product?.stock === 'number' &&

@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import {
+  Alert,
   Image,
   Pressable,
   ScrollView,
@@ -11,6 +12,14 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { ChevronLeft } from 'lucide-react-native';
+import { useDispatch, useSelector } from 'react-redux';
+import PrimaryButton from '../../components/common/PrimaryButton';
+import {
+  addToCart,
+  selectMutatingProductIds,
+  selectCartItems,
+} from '../../redux/slices/cartSlice';
+import type { AppDispatch } from '../../redux/store';
 import type { RootStackParamList } from '../../types';
 import { colors, radius, spacing } from '../../theme';
 
@@ -20,13 +29,34 @@ const formatPrice = (price: number) => `$${price.toFixed(2)}`;
 
 const ProductDetailsScreen = ({ route, navigation }: Props) => {
   const { product } = route.params;
+  const dispatch = useDispatch<AppDispatch>();
+
+  const cartItems = useSelector(selectCartItems);
+  const inCartQuantity =
+    cartItems.find(item => item.productId === product._id)?.quantity ?? 0;
+
+  const mutatingProductIds = useSelector(selectMutatingProductIds);
+  const isAdding = mutatingProductIds.includes(product._id);
 
   const imageUri = product.images?.[0];
   const inStock = product.stock > 0;
+  const canAdd = inStock && product.isActive;
   const hasTags = (product.tags?.length ?? 0) > 0;
 
+  const ctaLabel = !product.isActive
+    ? 'Unavailable'
+    : !inStock
+    ? 'Out of stock'
+    : 'Add to cart';
+
+  const handleAddToCart = useCallback(() => {
+    dispatch(addToCart({ productId: product._id, quantity: 1 }))
+      .unwrap()
+      .catch(message => Alert.alert('Coul not add to cart', message));
+  }, [dispatch, product._id]);
+
   return (
-    <SafeAreaView style={styles.safe} edges={['top']}>
+    <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       <StatusBar barStyle="light-content" />
 
       <View style={styles.topBar}>
@@ -114,6 +144,28 @@ const ProductDetailsScreen = ({ route, navigation }: Props) => {
           </View>
         </View>
       </ScrollView>
+
+      <View style={styles.footer}>
+        <View style={styles.footerMeta}>
+          <Text style={styles.footerLabel}>Price</Text>
+          <View style={styles.footerPriceRow}>
+            <Text style={styles.footerPrice}>{formatPrice(product.price)}</Text>
+
+            {inCartQuantity > 0 && (
+              <Text style={styles.footerLabel}>{inCartQuantity} in cart</Text>
+            )}
+          </View>
+        </View>
+
+        <PrimaryButton
+          title={ctaLabel}
+          loading={isAdding}
+          loadingTitle="Adding..."
+          disabled={!canAdd}
+          onPress={handleAddToCart}
+          style={styles.addButton}
+        />
+      </View>
     </SafeAreaView>
   );
 };
@@ -139,7 +191,7 @@ const styles = StyleSheet.create({
   topBarTitle: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.text },
   content: {
     padding: spacing.lg,
-    paddingBottom: spacing.xxl,
+    paddingBottom: spacing.lg,
     gap: spacing.lg,
   },
   media: {
@@ -207,6 +259,32 @@ const styles = StyleSheet.create({
   detailRowLast: { borderBottomWidth: 0 },
   detailLabel: { fontSize: 14, color: colors.textMuted },
   detailValue: { fontSize: 14, fontWeight: '500', color: colors.text },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.lg,
+    paddingHorizontal: spacing.lg,
+    paddingVertical: spacing.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(255, 255, 255, 0.1)',
+    backgroundColor: colors.bgDark,
+  },
+  footerMeta: { gap: 2 },
+  footerLabel: {
+    fontSize: 12,
+    color: colors.textMuted,
+  },
+  footerPriceRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: spacing.sm,
+  },
+  footerPrice: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  addButton: { flex: 1 },
 });
 
 export default ProductDetailsScreen;
