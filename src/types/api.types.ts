@@ -1,3 +1,4 @@
+import type { Product } from '../components/customer/ProductCard';
 export interface ApiResponse<T> {
   success: boolean;
   message: string;
@@ -28,4 +29,32 @@ export interface ProductCategoriesResponse {
   message: string;
   categories: ProductCategory[];
   pagination: Pagination;
+}
+
+export interface CartRecord {
+  _id: string;
+  userId: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CartItem {
+  _id: string;
+  productId: string;
+  product: Product;
+  quantity: number;
+  price: number;
+}
+
+export interface CartSummary {
+  itemsCount: number;
+  totalQuantity: number;
+  subtotal: number;
+}
+
+export interface CartData {
+  cart: CartRecord | null;
+  items: CartItem[];
+  summary: CartSummary;
 }

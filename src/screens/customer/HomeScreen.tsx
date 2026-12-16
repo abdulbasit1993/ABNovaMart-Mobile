@@ -24,6 +24,9 @@ import apiService from '../../services/apiService';
 import { ApiResponse, ProductCategoriesResponse } from '../../types/api.types';
 import { RootState } from '../../redux/store';
 import { useSelector } from 'react-redux';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import type { RootStackParamList } from '../../types';
 
 const CATEGORY_LIMIT = 100;
 
@@ -38,6 +41,9 @@ const GRID_COLUMNS = 2;
 const HomeScreen = () => {
   const { width } = useWindowDimensions();
   const user = useSelector((state: RootState) => state.user);
+
+  const navigation =
+    useNavigation<NativeStackNavigationProp<RootStackParamList>>();
 
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -324,6 +330,9 @@ const HomeScreen = () => {
                   key={item._id}
                   product={item}
                   width={gridCardWidth}
+                  onPress={product =>
+                    navigation.navigate('ProductDetails', { product })
+                  }
                 />
               ))}
             </View>

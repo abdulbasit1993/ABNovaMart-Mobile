@@ -2,6 +2,7 @@ import React from 'react';
 import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import type { Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import ProductDetailsScreen from '../screens/customer/ProductDetailsScreen';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../redux/store';
 import { colors } from '../theme';
@@ -31,7 +32,13 @@ const RootNavigator = () => {
     <NavigationContainer theme={navTheme}>
       <Stack.Navigator screenOptions={{ headerShown: false }}>
         {role === 'ADMIN' ? null : role === 'USER' ? (
-          <Stack.Screen name="Customer" component={CustomerTabs} />
+          <>
+            <Stack.Screen name="Customer" component={CustomerTabs} />
+            <Stack.Screen
+              name="ProductDetails"
+              component={ProductDetailsScreen}
+            />
+          </>
         ) : (
           <Stack.Screen name="Auth" component={AuthStack} />
         )}
