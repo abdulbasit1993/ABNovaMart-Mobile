@@ -34,14 +34,26 @@ import {
   updateCartItem,
 } from '../../redux/slices/cartSlice';
 import type { AppDispatch, RootState } from '../../redux/store';
+import { useNavigation } from '@react-navigation/native';
+import type { CompositeNavigationProp } from '@react-navigation/native';
+import type { BottomTabNavigationProp } from '@react-navigation/bottom-tabs';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import PrimaryButton from '../../components/common/PrimaryButton';
+import type { CustomerTabParamList, RootStackParamList } from '../../types';
 import { colors, radius, spacing } from '../../theme';
 
 const formatPrice = (value: number) => `$${value.toFixed(2)}`;
+
+type CartNavigationProp = CompositeNavigationProp<
+  BottomTabNavigationProp<CustomerTabParamList, 'Cart'>,
+  NativeStackNavigationProp<RootStackParamList>
+>;
 
 type LoadMode = 'initial' | 'refresh' | 'silent';
 
 const CartScreen = () => {
   const dispatch = useDispatch<AppDispatch>();
+  const navigation = useNavigation<CartNavigationProp>();
 
   const items = useSelector(selectCartItems);
   const summary = useSelector(selectCartSummary);
@@ -301,6 +313,12 @@ const CartScreen = () => {
                 </Text>
               </View>
             </View>
+
+            <PrimaryButton
+              title="Proceed to Checkout"
+              onPress={() => navigation.navigate('Checkout')}
+              disabled={busy}
+            />
           </>
         )}
       </ScrollView>
