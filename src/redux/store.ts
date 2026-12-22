@@ -12,6 +12,8 @@ import {
 import { reduxStorage } from './mmkvStorage';
 import userReducer, { logout } from './slices/userSlice';
 import cartReducer from './slices/cartSlice';
+import addressReducer from './slices/addressSlice';
+import checkoutReducer from './slices/checkoutSlice';
 
 const persistConfig = {
   key: 'root',
@@ -22,6 +24,8 @@ const persistConfig = {
 const rootReducer = combineReducers({
   user: userReducer,
   cart: cartReducer,
+  addresses: addressReducer,
+  checkout: checkoutReducer,
 });
 
 const persistedReducer = persistReducer(persistConfig, rootReducer);

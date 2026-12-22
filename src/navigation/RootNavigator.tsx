@@ -3,6 +3,9 @@ import { DarkTheme, NavigationContainer } from '@react-navigation/native';
 import type { Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ProductDetailsScreen from '../screens/customer/ProductDetailsScreen';
+import CheckoutScreen from '../screens/customer/CheckoutScreen';
+import AddressListScreen from '../screens/customer/AddressListScreen';
+import AddressFormScreen from '../screens/customer/AddressFormScreen';
 import { useSelector } from 'react-redux';
 import type { RootState } from '../redux/store';
 import { colors } from '../theme';
@@ -38,6 +41,9 @@ const RootNavigator = () => {
               name="ProductDetails"
               component={ProductDetailsScreen}
             />
+            <Stack.Screen name="Checkout" component={CheckoutScreen} />
+            <Stack.Screen name="AddressList" component={AddressListScreen} />
+            <Stack.Screen name="AddressForm" component={AddressFormScreen} />
           </>
         ) : (
           <Stack.Screen name="Auth" component={AuthStack} />

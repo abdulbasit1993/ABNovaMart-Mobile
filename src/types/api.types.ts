@@ -58,3 +58,35 @@ export interface CartData {
   items: CartItem[];
   summary: CartSummary;
 }
+
+export interface Address {
+  _id: string;
+  fullName: string;
+  phone: string;
+  addressLine: string;
+  city: string;
+  state: string;
+  postalCode: string;
+  country: string;
+  isDefault?: boolean;
+  addressType?: 'shipping' | 'billing';
+}
+
+export type AddressInput = Omit<Address, '_id'>;
+
+export type AddressDetails = Pick<
+  Address,
+  | 'fullName'
+  | 'phone'
+  | 'addressLine'
+  | 'city'
+  | 'state'
+  | 'postalCode'
+  | 'country'
+>;
+
+export interface CreateAddressPayload {
+  shippingAddress: AddressDetails;
+  billingAddress: AddressDetails;
+  sameAsShipping: boolean;
+}

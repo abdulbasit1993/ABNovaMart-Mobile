@@ -13,10 +13,15 @@ export type CustomerTabParamList = {
   Profile: undefined;
 };
 
+export type AddressMode = 'shipping' | 'billing';
+
 export type RootStackParamList = {
   Auth: NavigatorScreenParams<AuthStackParamList>;
   Customer: NavigatorScreenParams<CustomerTabParamList>;
   ProductDetails: { product: Product };
+  Checkout: undefined;
+  AddressList: { mode: AddressMode };
+  AddressForm: { mode: AddressMode; addressId?: string };
 };
 
 // Makes useNavigation() / navigate() type-aware app-wide.
