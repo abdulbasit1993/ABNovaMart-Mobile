@@ -136,8 +136,7 @@ const AddressFormScreen = ({ route, navigation }: Props) => {
 
       const created = await dispatch(createAddress(payload)).unwrap();
 
-      const selected =
-        created.find(address => address.addressType === mode) ?? created[0];
+      const selected = created.find(address => address.addressType === mode);
 
       if (!selected) {
         throw new Error('Address was not returned by the server');
