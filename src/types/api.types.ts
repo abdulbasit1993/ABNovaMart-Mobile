@@ -90,3 +90,36 @@ export interface CreateAddressPayload {
   billingAddress: AddressDetails;
   sameAsShipping: boolean;
 }
+
+export type PaymentStatus = 'PENDING' | 'PAID' | 'FAILED';
+
+export type OrderStatus =
+  | 'PENDING'
+  | 'PROCESSING'
+  | 'SHIPPED'
+  | 'DELIVERED'
+  | 'CANCELLED';
+
+export interface CheckoutOrder {
+  _id: string;
+  userId: string;
+  totalAmount: number;
+  paymentStatus: PaymentStatus;
+  orderStatus: OrderStatus;
+  shippingAddressId: string;
+  paymentIntentId?: string;
+  created_at: string;
+  updated_at: string;
+  __v?: number;
+}
+
+export interface CheckoutPayload {
+  shippingAddressId: string;
+  billingAddressId?: string;
+  sameAsShipping: boolean;
+}
+
+export interface CheckoutOrderResponse {
+  order: CheckoutOrder;
+  clientSecret: string;
+}

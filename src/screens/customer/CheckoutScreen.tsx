@@ -1,4 +1,4 @@
-import React, { useEffect, useCallback } from 'react';
+import React, { useEffect, useCallback, useMemo } from 'react';
 import {
   ActivityIndicator,
   Alert,
@@ -30,8 +30,11 @@ import {
 import {
   selectCartItems,
   selectCartSummary,
+  fetchCart,
 } from '../../redux/slices/cartSlice';
 import {
+  placeOrder,
+  selectIsPlacingOrder,
   setBillingAddress,
   setBillingSameAsShipping,
   setShippingAddress,
@@ -97,6 +100,7 @@ const CheckoutScreen = ({ navigation }: Props) => {
   const addressStatus = useSelector(selectAddressStatus);
   const addressError = useSelector(selectAddressError);
   const hasLoadedAddresses = useSelector(selectHasLoadedAddresses);
+  const placingOrder = useSelector(selectIsPlacingOrder);
 
   const shippingAddressId = useSelector(
     (state: RootState) => state.checkout.shippingAddressId,
@@ -112,19 +116,26 @@ const CheckoutScreen = ({ navigation }: Props) => {
 
   const hasItems = items.length > 0;
 
-  const defaultAddress =
-    addresses.find(address => address.isDefault) ?? addresses[0] ?? null;
+  const shippingAddresses = useMemo(
+    () => addresses.filter(address => address.addressType === 'shipping'),
+    [addresses],
+  );
+
+  const billingAddresses = useMemo(
+    () => addresses.filter(address => address.addressType === 'billing'),
+    [addresses],
+  );
 
   const loadingAddress = !hasLoadedAddresses && addressStatus !== 'failed';
 
   const shippingAddress =
-    addresses.find(address => address._id === shippingAddressId) ?? null;
+    shippingAddresses.find(address => address._id === shippingAddressId) ??
+    null;
 
-  const billingAddress = addresses.find(
-    address =>
-      address._id ===
-      (billingSameAsShipping ? shippingAddressId : billingAddressId),
-  );
+  const billingAddress = billingSameAsShipping
+    ? shippingAddress
+    : billingAddresses.find(address => address._id === billingAddressId) ??
+      null;
 
   const canPlaceOrder =
     hasItems &&
@@ -137,30 +148,37 @@ const CheckoutScreen = ({ navigation }: Props) => {
     }
   }, [addressStatus, dispatch, hasLoadedAddresses]);
 
-  // Preselect the default address once, without overriding a user choice.
+  // Preselect the default shipping address once, without overriding a user choice.
   useEffect(() => {
-    if (!shippingAddressId && addresses.length) {
+    if (!shippingAddress && shippingAddresses.length) {
       const preferred =
-        addresses.find(address => address.isDefault) ?? addresses[0];
+        shippingAddresses.find(address => address.isDefault) ??
+        shippingAddresses[0];
+
       dispatch(setShippingAddress(preferred._id));
     }
-  }, [addresses, dispatch, shippingAddressId]);
+  }, [dispatch, shippingAddress, shippingAddresses]);
 
   const handleToggleBillingSame = useCallback(() => {
     if (billingSameAsShipping) {
       dispatch(setBillingSameAsShipping(false));
 
-      // Start the billing section from the shipping address,
-      // then let the user change it.
-      if (!billingAddressId && shippingAddressId) {
-        dispatch(setBillingAddress(shippingAddressId));
+      // Start the billing section from an existing billing address, if any.
+      if (!billingAddressId) {
+        const preferred =
+          billingAddresses.find(address => address.isDefault) ??
+          billingAddresses[0];
+
+        if (preferred) {
+          dispatch(setBillingAddress(preferred._id));
+        }
       }
 
       return;
     }
 
     dispatch(setBillingSameAsShipping(true));
-  }, [billingAddressId, billingSameAsShipping, dispatch, shippingAddressId]);
+  }, [billingAddresses, billingAddressId, billingSameAsShipping, dispatch]);
 
   const openAddressPicker = useCallback(
     (mode: AddressMode) => {
@@ -169,10 +187,45 @@ const CheckoutScreen = ({ navigation }: Props) => {
     [navigation],
   );
 
-  // TODO: Create the order and start Stripe payment flow.
-  const handlePlaceOrder = useCallback(() => {
+  const handlePlaceOrder = useCallback(async () => {
     // Start order and Stripe payment flow
-  }, []);
+
+    if (
+      !shippingAddressId ||
+      !shippingAddress ||
+      !canPlaceOrder ||
+      placingOrder
+    ) {
+      return;
+    }
+
+    try {
+      await dispatch(
+        placeOrder({
+          shippingAddressId,
+          billingAddressId: billingSameAsShipping
+            ? undefined
+            : billingAddressId ?? undefined,
+          sameAsShipping: billingSameAsShipping,
+        }),
+      ).unwrap();
+
+      dispatch(fetchCart({ silent: true }));
+
+      navigation.navigate('Customer', { screen: 'Cart' });
+    } catch (message) {
+      Alert.alert('Could not place order', String(message));
+    }
+  }, [
+    billingAddressId,
+    billingSameAsShipping,
+    canPlaceOrder,
+    dispatch,
+    navigation,
+    placingOrder,
+    shippingAddress,
+    shippingAddressId,
+  ]);
 
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
@@ -360,6 +413,8 @@ const CheckoutScreen = ({ navigation }: Props) => {
 
           <PrimaryButton
             title="Place Order"
+            loading={placingOrder}
+            loadingTitle="Placing order..."
             onPress={handlePlaceOrder}
             disabled={!canPlaceOrder}
           />

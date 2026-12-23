@@ -41,6 +41,9 @@ const AddressListScreen = ({ route, navigation }: Props) => {
   const dispatch = useDispatch<AppDispatch>();
 
   const addresses = useSelector(selectAddresses);
+  const modeAddresses = addresses.filter(
+    address => address.addressType === mode,
+  );
   const status = useSelector(selectAddressStatus);
   const error = useSelector(selectAddressError);
   const hasLoaded = useSelector(selectHasLoadedAddresses);
@@ -155,7 +158,7 @@ const AddressListScreen = ({ route, navigation }: Props) => {
               onPress={() => dispatch(fetchAddresses())}
             />
           </View>
-        ) : !addresses.length ? (
+        ) : !modeAddresses.length ? (
           <View style={styles.stateCard}>
             <Text style={styles.stateTitle}>No addresses yet</Text>
             <Text style={styles.stateText}>
@@ -168,7 +171,7 @@ const AddressListScreen = ({ route, navigation }: Props) => {
               Tap an address to use it for this order.
             </Text>
 
-            {addresses.map(address => (
+            {modeAddresses.map(address => (
               <AddressCard
                 key={address._id}
                 address={address}
