@@ -5,6 +5,7 @@ import type {
   CheckoutPayload,
   CheckoutOrderResponse,
 } from '../../types/api.types';
+import { addToCart, clearCart, updateCartItem } from './cartSlice';
 import { deleteAddress } from './addressSlice';
 import { logout } from './userSlice';
 
@@ -23,12 +24,19 @@ const getCheckoutErrorMessage = (error: unknown): string => {
   return 'Something went wrong. Please try again.';
 };
 
+export interface PendingPayment {
+  orderId: string;
+  paymentIntentId?: string;
+  clientSecret: string;
+}
+
 export interface CheckoutState {
   shippingAddressId: string | null;
   billingSameAsShipping: boolean;
   billingAddressId: string | null;
   placingOrder: boolean;
   orderError: string | null;
+  pendingPayment: PendingPayment | null;
 }
 
 const initialState: CheckoutState = {
@@ -37,6 +45,12 @@ const initialState: CheckoutState = {
   billingAddressId: null,
   placingOrder: false,
   orderError: null,
+  pendingPayment: null,
+};
+
+const invalidatePendingPayment = (state: CheckoutState) => {
+  state.pendingPayment = null;
+  state.orderError = null;
 };
 
 export const placeOrder = createAsyncThunk<
@@ -67,9 +81,16 @@ const checkoutSlice = createSlice({
   initialState,
   reducers: {
     setShippingAddress: (state, action: PayloadAction<string>) => {
+      if (state.shippingAddressId !== action.payload) {
+        invalidatePendingPayment(state);
+      }
+
       state.shippingAddressId = action.payload;
     },
     setBillingSameAsShipping: (state, action: PayloadAction<boolean>) => {
+      if (state.billingSameAsShipping !== action.payload) {
+        invalidatePendingPayment(state);
+      }
       state.billingSameAsShipping = action.payload;
 
       if (action.payload) {
@@ -77,9 +98,21 @@ const checkoutSlice = createSlice({
       }
     },
     setBillingAddress: (state, action: PayloadAction<string>) => {
+      if (
+        state.billingAddressId !== action.payload ||
+        state.billingSameAsShipping
+      ) {
+        invalidatePendingPayment(state);
+      }
+
       state.billingAddressId = action.payload;
       state.billingSameAsShipping = false;
     },
+
+    clearPendingPayment: state => {
+      invalidatePendingPayment(state);
+    },
+
     resetCheckout: () => initialState,
   },
   extraReducers: builder => {
@@ -87,20 +120,36 @@ const checkoutSlice = createSlice({
       .addCase(deleteAddress.fulfilled, (state, action) => {
         if (state.shippingAddressId === action.payload) {
           state.shippingAddressId = null;
+          invalidatePendingPayment(state);
         }
 
         if (state.billingAddressId === action.payload) {
           state.billingAddressId = null;
           state.billingSameAsShipping = true;
+          invalidatePendingPayment(state);
         }
+      })
+      .addCase(addToCart.fulfilled, state => {
+        invalidatePendingPayment(state);
+      })
+      .addCase(updateCartItem.fulfilled, state => {
+        invalidatePendingPayment(state);
+      })
+      .addCase(clearCart.fulfilled, state => {
+        invalidatePendingPayment(state);
       })
       .addCase(placeOrder.pending, state => {
         state.placingOrder = true;
         state.orderError = null;
       })
-      .addCase(placeOrder.fulfilled, state => {
+      .addCase(placeOrder.fulfilled, (state, action) => {
         state.placingOrder = false;
         state.orderError = null;
+        state.pendingPayment = {
+          orderId: action.payload.order._id,
+          paymentIntentId: action.payload.order.paymentIntentId,
+          clientSecret: action.payload.clientSecret,
+        };
       })
       .addCase(placeOrder.rejected, (state, action) => {
         state.placingOrder = false;
@@ -114,6 +163,7 @@ export const {
   setShippingAddress,
   setBillingSameAsShipping,
   setBillingAddress,
+  clearPendingPayment,
   resetCheckout,
 } = checkoutSlice.actions;
 
@@ -133,5 +183,8 @@ export const selectIsPlacingOrder = (state: CheckoutSliceState) =>
 
 export const selectCheckoutError = (state: CheckoutSliceState) =>
   state.checkout.orderError;
+
+export const selectPendingPayment = (state: CheckoutSliceState) =>
+  state.checkout.pendingPayment;
 
 export default checkoutSlice.reducer;

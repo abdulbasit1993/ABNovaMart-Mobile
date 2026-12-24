@@ -1,7 +1,12 @@
-import React, { useEffect, useCallback, useMemo } from 'react';
+import React, {
+  useEffect,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StatusBar,
@@ -33,12 +38,15 @@ import {
   fetchCart,
 } from '../../redux/slices/cartSlice';
 import {
+  clearPendingPayment,
   placeOrder,
   selectIsPlacingOrder,
+  selectPendingPayment,
   setBillingAddress,
   setBillingSameAsShipping,
   setShippingAddress,
 } from '../../redux/slices/checkoutSlice';
+import { useCheckoutPayment } from '../../hooks/useCheckoutPayment';
 import type { AppDispatch, RootState } from '../../redux/store';
 import type { Address } from '../../types/api.types';
 import type { AddressMode, RootStackParamList } from '../../types';
@@ -101,6 +109,13 @@ const CheckoutScreen = ({ navigation }: Props) => {
   const addressError = useSelector(selectAddressError);
   const hasLoadedAddresses = useSelector(selectHasLoadedAddresses);
   const placingOrder = useSelector(selectIsPlacingOrder);
+  const pendingPayment = useSelector(selectPendingPayment);
+  const { pay, paymentInProgress } = useCheckoutPayment();
+
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const checkoutInProgress = useRef(false);
+
+  const isBusy = placingOrder || paymentInProgress;
 
   const shippingAddressId = useSelector(
     (state: RootState) => state.checkout.shippingAddressId,
@@ -194,35 +209,72 @@ const CheckoutScreen = ({ navigation }: Props) => {
       !shippingAddressId ||
       !shippingAddress ||
       !canPlaceOrder ||
-      placingOrder
+      isBusy ||
+      checkoutInProgress.current
     ) {
       return;
     }
 
+    checkoutInProgress.current = true;
+    setPaymentError(null);
+
     try {
-      await dispatch(
-        placeOrder({
-          shippingAddressId,
-          billingAddressId: billingSameAsShipping
-            ? undefined
-            : billingAddressId ?? undefined,
-          sameAsShipping: billingSameAsShipping,
-        }),
-      ).unwrap();
+      let payment = pendingPayment;
 
-      dispatch(fetchCart({ silent: true }));
+      // An order and PaymentIntent already exist. Reopen that same intent
+      // instead of calling checkout again and creating another order.
+      if (!payment) {
+        const response = await dispatch(
+          placeOrder({
+            shippingAddressId,
+            billingAddressId: billingSameAsShipping
+              ? undefined
+              : billingAddressId ?? undefined,
+            sameAsShipping: billingSameAsShipping,
+          }),
+        ).unwrap();
 
-      navigation.navigate('Customer', { screen: 'Cart' });
+        payment = {
+          orderId: response.order._id,
+          paymentIntentId: response.order.paymentIntentId,
+          clientSecret: response.clientSecret,
+        };
+      }
+
+      const result = await pay(payment.clientSecret);
+
+      if (result.status === 'success') {
+        dispatch(clearPendingPayment());
+        dispatch(fetchCart({ silent: true }));
+
+        navigation.navigate('OrderSuccess', {
+          orderId: payment.orderId,
+        });
+        return;
+      }
+
+      if (result.status === 'canceled') {
+        setPaymentError(
+          'Payment was canceled. Try again to complete your order.',
+        );
+        return;
+      }
+
+      setPaymentError(result.message);
     } catch (message) {
-      Alert.alert('Could not place order', String(message));
+      setPaymentError(String(message));
+    } finally {
+      checkoutInProgress.current = false;
     }
   }, [
     billingAddressId,
     billingSameAsShipping,
     canPlaceOrder,
     dispatch,
+    isBusy,
     navigation,
-    placingOrder,
+    pay,
+    pendingPayment,
     shippingAddress,
     shippingAddressId,
   ]);
@@ -411,10 +463,14 @@ const CheckoutScreen = ({ navigation }: Props) => {
             </Text>
           ) : null}
 
+          {paymentError ? (
+            <Text style={styles.paymentError}>{paymentError}</Text>
+          ) : null}
+
           <PrimaryButton
-            title="Place Order"
-            loading={placingOrder}
-            loadingTitle="Placing order..."
+            title={pendingPayment ? 'Pay Now' : 'Place Order'}
+            loading={isBusy}
+            loadingTitle="Processing payment..."
             onPress={handlePlaceOrder}
             disabled={!canPlaceOrder}
           />
@@ -581,6 +637,13 @@ const styles = StyleSheet.create({
   footerHint: {
     fontSize: 12,
     color: colors.textMuted,
+    textAlign: 'center',
+    marginBottom: spacing.sm,
+  },
+  paymentError: {
+    fontSize: 13,
+    lineHeight: 18,
+    color: colors.destructive,
     textAlign: 'center',
     marginBottom: spacing.sm,
   },
