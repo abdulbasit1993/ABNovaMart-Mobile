@@ -20,6 +20,7 @@ export type RootStackParamList = {
   Customer: NavigatorScreenParams<CustomerTabParamList>;
   ProductDetails: { product: Product };
   Checkout: undefined;
+  OrderSuccess: { orderId: string };
   AddressList: { mode: AddressMode };
   AddressForm: { mode: AddressMode; addressId?: string };
 };

@@ -4,6 +4,7 @@ import type { Theme } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import ProductDetailsScreen from '../screens/customer/ProductDetailsScreen';
 import CheckoutScreen from '../screens/customer/CheckoutScreen';
+import OrderSuccessScreen from '../screens/customer/OrderSuccessScreen';
 import AddressListScreen from '../screens/customer/AddressListScreen';
 import AddressFormScreen from '../screens/customer/AddressFormScreen';
 import { useSelector } from 'react-redux';
@@ -42,6 +43,7 @@ const RootNavigator = () => {
               component={ProductDetailsScreen}
             />
             <Stack.Screen name="Checkout" component={CheckoutScreen} />
+            <Stack.Screen name="OrderSuccess" component={OrderSuccessScreen} />
             <Stack.Screen name="AddressList" component={AddressListScreen} />
             <Stack.Screen name="AddressForm" component={AddressFormScreen} />
           </>
